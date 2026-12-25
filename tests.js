@@ -117,3 +117,45 @@ test("voice selects final results only during play", () => {
   vm.runInContext("say(targets[sequence[0]].label, true)", context);
   assert.equal(vm.runInContext("step", context), 1);
 });
+
+test("voice reconnects after silence and network errors, and stops on denial", () => {
+  const timers = new Map();
+  let nextId = 0;
+  class Recognition {
+    constructor() { this.starts = 0; }
+    start() { this.starts++; }
+    stop() {}
+    abort() {}
+  }
+  const context = vm.createContext({
+    Math, Number, performance, window: { SpeechRecognition: Recognition },
+    setTimeout(fn, delay) {
+      const id = ++nextId;
+      timers.set(id, { fn, delay });
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); },
+    loop() {}, noLoop() {}
+  });
+  vm.runInContext(source, context);
+  vm.runInContext(`
+    ui = Object.fromEntries(["score", "round", "time", "status", "camera",
+      "mouse", "pause", "repeat", "voice", "home", "game", "notice", "back"]
+      .map(id => [id, {}]));
+    toggleVoice();
+    const session = voice;
+    session.onstart();
+    session.onerror({error: "no-speech"});
+    session.onend();
+  `, context);
+  assert.equal(timers.size, 1);
+  const retry = [...timers.entries()][0];
+  timers.delete(retry[0]);
+  retry[1].fn();
+  assert.equal(vm.runInContext("session.starts", context), 2);
+  vm.runInContext('session.onstart(); session.onerror({error: "network"}); session.onend()', context);
+  assert.equal(timers.size, 1);
+  vm.runInContext('session.onerror({error: "not-allowed"})', context);
+  assert.equal(timers.size, 0);
+  assert.equal(vm.runInContext("voiceActive", context), false);
+});
