@@ -7,6 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='8' fill='%23111a33'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%235de4ce' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23c8a4ff'/%3E%3C/svg%3E">
   <title>MemoryReach · Memória visual</title>
   <link rel="stylesheet" href="style.css">
+  <script defer src="extras.js"></script>
   <script defer src="sketch.js"></script>
   <script defer src="boot.js"></script>
 </head>
@@ -30,6 +31,10 @@
           <button id="voice" class="arcade">Jogar com voz</button>
         </nav>
         <p id="notice" class="notice" role="status" aria-live="polite">Escolhe como jogar para começar.</p>
+        <nav class="utility-buttons" aria-label="Informações e definições">
+          <button data-panel="scores">Classificação</button>
+          <button data-panel="settings">Definições</button>
+        </nav>
       </div>
     </section>
     <section id="game" class="game" hidden aria-label="Área de jogo">
@@ -50,8 +55,32 @@
           <button id="back" class="arcade small">Menu</button>
         </nav>
         <p class="hint">No modo de voz, diz o número do alvo. Também podes clicar, usar o indicador ou premir 1–6. Espaço alterna a pausa.</p>
+        <nav class="utility-buttons" aria-label="Informações e definições">
+          <button data-panel="scores">Classificação</button>
+          <button data-panel="settings">Som</button>
+        </nav>
       </div>
     </section>
   </main>
+  <dialog id="scores-panel" class="panel" aria-labelledby="scores-title">
+    <header class="panel-header"><h2 id="scores-title">Classificação</h2><button data-close aria-label="Fechar">×</button></header>
+    <p>As 10 melhores pontuações neste navegador. O tempo soma as rondas concluídas.</p>
+    <p id="scores-empty">Ainda não há pontuações. Conclui uma ronda para aparecer aqui.</p>
+    <div class="table-wrap">
+      <table id="scores-table" hidden>
+        <thead><tr><th>Posição</th><th>Jogador</th><th>Pontos</th><th>Tempo</th></tr></thead>
+        <tbody id="scores-body"></tbody>
+      </table>
+    </div>
+  </dialog>
+  <dialog id="settings-panel" class="panel" aria-labelledby="settings-title">
+    <header class="panel-header"><h2 id="settings-title">Definições</h2><button data-close aria-label="Fechar">×</button></header>
+    <label class="setting-row" for="volume">Volume dos efeitos <output id="volume-value" for="volume">60%</output></label>
+    <input id="volume" type="range" min="0" max="100" step="1" value="60">
+    <label class="check-row"><input id="mute" type="checkbox"> Silenciar efeitos</label>
+    <label class="setting-row" for="player-name">Nome na classificação</label>
+    <input id="player-name" type="text" maxlength="20" value="Jogador" autocomplete="off">
+    <button id="test-sound" class="arcade small">Testar som</button>
+  </dialog>
 </body>
 </html>
