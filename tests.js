@@ -159,3 +159,36 @@ test("voice reconnects after silence and network errors, and stops on denial", (
   assert.equal(timers.size, 0);
   assert.equal(vm.runInContext("voiceActive", context), false);
 });
+
+test("scores rank by points then time and update one entry per game", () => {
+  const storage = new Map();
+  const context = vm.createContext({
+    module: { exports: {} },
+    localStorage: {
+      getItem(key) { return storage.get(key) || null; },
+      setItem(key, value) { storage.set(key, value); }
+    }
+  });
+  vm.runInContext(fs.readFileSync(__dirname + "/extras.js", "utf8"), context);
+  const extras = context.module.exports;
+  extras.begin();
+  extras.record(1, 2000);
+  extras.record(2, 4000);
+  const saved = JSON.parse(storage.get("memoryreach.scores.v1"));
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].score, 2);
+  const ranked = extras.rank([
+    { id: "a", score: 2, time: 5000 },
+    { id: "b", score: 2, time: 3000 },
+    { id: "c", score: 3, time: 9000 }
+  ]);
+  assert.deepEqual(Array.from(ranked, entry => entry.id), ["c", "b", "a"]);
+});
+
+test("sound settings are bounded and tolerate missing storage data", () => {
+  const extras = require("./extras.js");
+  assert.equal(extras.cleanSettings({ volume: 180 }).volume, 100);
+  assert.equal(extras.cleanSettings({ volume: -1 }).volume, 0);
+  assert.equal(extras.cleanSettings(null).volume, 60);
+  assert.equal(extras.cleanSettings({ name: "   " }).name, "Jogador");
+});
