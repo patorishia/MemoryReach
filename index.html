@@ -12,8 +12,25 @@
   <script defer src="boot.js"></script>
 </head>
 <body>
+  <button class="settings-gear" data-panel="settings" aria-label="Abrir definições" title="Definições">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+      <path d="M9.5 3h5l.7 2.5 2 .9 2.3-1.2 2.5 4.3-2 1.7v2.3l2 1.7-2.5 4.3-2.3-1.2-2 .9-.7 2.5h-5l-.7-2.5-2-.9-2.3 1.2L2 15.2l2-1.7v-2.3L2 9.5l2.5-4.3 2.3 1.2 2-.9z"/>
+      <circle cx="12" cy="12.3" r="3.3"/>
+    </svg>
+  </button>
   <main>
-    <section id="home" class="home" aria-label="Menu inicial">
+    <section id="welcome" class="welcome" aria-label="Identificação do jogador">
+      <div class="welcome-card">
+        <div class="badge"><span class="live-dot"></span> TREINO DE MEMÓRIA VISUAL</div>
+        <h1>Memory<span>Reach</span></h1>
+        <form id="name-form">
+          <label for="player-name">Como te chamas?</label>
+          <input id="player-name" type="text" maxlength="20" placeholder="O teu nome" autocomplete="given-name" required>
+          <button class="arcade primary" type="submit">Entrar</button>
+        </form>
+      </div>
+    </section>
+    <section id="home" class="home" hidden aria-label="Menu inicial">
       <div class="home-content">
         <div class="badge"><span class="live-dot"></span> TREINO DE MEMÓRIA VISUAL</div>
         <h1>Memory<span>Reach</span></h1>
@@ -33,7 +50,6 @@
         <p id="notice" class="notice" role="status" aria-live="polite">Escolhe como jogar para começar.</p>
         <nav class="utility-buttons" aria-label="Informações e definições">
           <button data-panel="scores">Classificação</button>
-          <button data-panel="settings">Definições</button>
         </nav>
       </div>
     </section>
@@ -57,14 +73,30 @@
         <p class="hint">No modo de voz, diz o número do alvo. Também podes clicar, usar o indicador ou premir 1–6. Espaço alterna a pausa.</p>
         <nav class="utility-buttons" aria-label="Informações e definições">
           <button data-panel="scores">Classificação</button>
-          <button data-panel="settings">Som</button>
+        </nav>
+      </div>
+    </section>
+    <section id="results" class="results" hidden tabindex="-1" aria-label="Resultado final">
+      <div class="result-card">
+        <div class="badge">PARTIDA TERMINADA</div>
+        <h2>Fim de jogo</h2>
+        <p id="result-name" class="result-name"></p>
+        <div class="result-score"><strong id="result-score">0</strong><span>pontos</span></div>
+        <div class="result-stats">
+          <div><span>Rondas concluídas</span><strong id="result-rounds">0</strong></div>
+          <div><span>Tempo de jogo</span><strong id="result-time">0 s</strong></div>
+        </div>
+        <nav class="result-buttons">
+          <button id="result-replay" class="arcade primary">Jogar novamente</button>
+          <button id="result-menu" class="arcade">Menu</button>
+          <button data-panel="scores" class="arcade">Classificação</button>
         </nav>
       </div>
     </section>
   </main>
   <dialog id="scores-panel" class="panel" aria-labelledby="scores-title">
     <header class="panel-header"><h2 id="scores-title">Classificação</h2><button data-close aria-label="Fechar">×</button></header>
-    <p>As 10 melhores pontuações neste navegador. O tempo soma as rondas concluídas.</p>
+    <p>As 10 melhores pontuações neste navegador. O tempo inclui a tentativa final.</p>
     <p id="scores-empty">Ainda não há pontuações. Conclui uma ronda para aparecer aqui.</p>
     <div class="table-wrap">
       <table id="scores-table" hidden>
@@ -78,8 +110,6 @@
     <label class="setting-row" for="volume">Volume dos efeitos <output id="volume-value" for="volume">60%</output></label>
     <input id="volume" type="range" min="0" max="100" step="1" value="60">
     <label class="check-row"><input id="mute" type="checkbox"> Silenciar efeitos</label>
-    <label class="setting-row" for="player-name">Nome na classificação</label>
-    <input id="player-name" type="text" maxlength="20" value="Jogador" autocomplete="off">
     <button id="test-sound" class="arcade small">Testar som</button>
   </dialog>
 </body>
