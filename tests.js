@@ -95,6 +95,22 @@ test("Portuguese voice commands identify one target", () => {
   }
 });
 
+test("voice actions pause, resume and repeat without toggling incorrectly", () => {
+  const run = game();
+  assert.equal(run('spokenAction("Pausar.")'), "pause");
+  assert.equal(run('spokenAction("continuar")'), "resume");
+  assert.equal(run('spokenAction("repetir")'), "repeat");
+  assert.equal(run('spokenAction("aumentar volume")'), null);
+  run('beginGame(); updateGame(300, 300); handleSpokenAction("pause"); handleSpokenAction("pause")');
+  assert.equal(run("state"), "pause");
+  run('handleSpokenAction("resume")');
+  assert.equal(run("state"), "show");
+  assert.equal(run("phaseMs"), 300);
+  run('handleSpokenAction("pause"); handleSpokenAction("repeat")');
+  assert.equal(run("state"), "show");
+  assert.equal(run("phaseMs"), 0);
+});
+
 test("voice selects final results only during play", () => {
   class Recognition {
     start() {}
