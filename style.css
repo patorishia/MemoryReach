@@ -174,6 +174,57 @@ canvas { display: block; width: 100% !important; height: auto !important; }
 .status { min-height: 34px; padding: 6px 10px; color: var(--mint); font-weight: 800; font-size: .9rem; }
 .game-buttons { margin-top: 12px; gap: 10px; }
 .hint { margin: 10px 0 0; color: #b8cce8; font-size: .76rem; line-height: 1.4; }
+.utility-buttons {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0 0;
+}
+.utility-buttons button, .panel-header button {
+  color: #c9def8;
+  background: #203251;
+  border: 1px solid #58749d;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.panel {
+  width: min(94vw, 520px);
+  max-height: 85vh;
+  overflow: auto;
+  border: 2px solid #607caa;
+  border-radius: 20px;
+  padding: 20px;
+  background: #1b2945;
+  color: #ecf5ff;
+  box-shadow: 0 16px 50px #0008;
+}
+.panel::backdrop { background: #080e20aa; }
+.panel-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.panel-header h2 { margin: 0; color: var(--mint); font-size: 1.5rem; }
+.panel-header button { font-size: 1.2rem; padding: 2px 10px; }
+.panel p { color: #b8cce8; }
+.table-wrap { overflow-x: auto; }
+.panel table { width: 100%; border-collapse: collapse; text-align: left; }
+.panel th, .panel td { padding: 10px 6px; border-bottom: 1px solid #3b5277; }
+.panel th { color: var(--mint); font-size: .8rem; }
+.setting-row { display: flex; justify-content: space-between; margin: 18px 0 8px; font-weight: 750; }
+.check-row { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.panel input { accent-color: var(--mint); }
+#volume { width: 100%; }
+#player-name {
+  width: 100%;
+  border: 1px solid #607caa;
+  border-radius: 8px;
+  padding: 9px;
+  background: #101b32;
+  color: #ecf5ff;
+  font: inherit;
+}
+#test-sound { margin-top: 16px; }
+button:focus-visible, input:focus-visible { outline: 3px solid #ffcb82; outline-offset: 3px; }
 @keyframes signal {
   0%, 30%, 100% { filter: brightness(1); }
   12% { filter: brightness(1.4); }
