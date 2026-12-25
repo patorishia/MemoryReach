@@ -32,6 +32,7 @@ let modelReady = false;
 let cameraLoading = false;
 let voice;
 let voiceActive = false;
+let voiceRestart;
 let ui;
 let backdrop;
 let ml5Promise;
@@ -67,7 +68,10 @@ function setup() {
     lastFrame = 0;
     clearHover();
   });
-  window.addEventListener("pagehide", stopCamera);
+  window.addEventListener("pagehide", () => {
+    stopCamera();
+    stopVoice();
+  });
   syncUI();
   noLoop();
 }
@@ -75,9 +79,9 @@ function setup() {
 function syncUI() {
   const messages = {
     idle: "Escolhe como jogar para começar.",
-    show: "Memoriza a ordem dos alvos.",
-    play: "Repete a sequência.",
-    pause: "Jogo em pausa.",
+    show: mode === "voice" ? "Microfone ativo. Memoriza a ordem dos alvos." : "Memoriza a ordem dos alvos.",
+    play: mode === "voice" ? "Diz o número do alvo para o selecionar." : "Repete a sequência.",
+    pause: mode === "voice" ? "Jogo em pausa. O microfone continua ativo." : "Jogo em pausa.",
     success: "Muito bem! Próxima ronda.",
     fail: "Ordem incorreta. Vais tentar novamente."
   };
@@ -333,7 +337,7 @@ function selectTarget(index) {
 }
 
 function onCanvasPress(event) {
-  if (mode !== "mouse" || state !== "play") return;
+  if (mode === "camera" || state !== "play") return;
   const rect = event.currentTarget.getBoundingClientRect();
   const x = (event.clientX - rect.left) * W / rect.width;
   const y = (event.clientY - rect.top) * H / rect.height;
@@ -511,48 +515,84 @@ function drawIdle() {
 }
 
 function stopVoice() {
+  clearTimeout(voiceRestart);
+  voiceActive = false;
   if (voice) {
     voice.onend = null;
+    voice.onresult = null;
+    voice.onerror = null;
+    voice.onstart = null;
     try { voice.stop(); } catch (error) { /* Already stopped. */ }
     voice = null;
   }
-  voiceActive = false;
-  if (ui) ui.voice.textContent = "Comando de voz";
+  if (ui) ui.voice.textContent = "Jogar com voz";
+}
+
+function spokenTarget(transcript) {
+  const words = transcript.toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ").trim().split(/\s+/);
+  const numbers = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 };
+  if (words.length > 1 && ["dizer", "selecionar", "tocar"].includes(words[0])) words.shift();
+  if (words.length === 2 && ["peca", "numero", "alvo", "circulo"].includes(words[0])) words.shift();
+  if (words.length !== 1) return null;
+  const number = numbers[words[0]] || (/^[1-6]$/.test(words[0]) ? Number(words[0]) : null);
+  return number >= 1 && number <= 6 ? number : null;
 }
 
 function toggleVoice() {
-  if (voiceActive) {
-    stopVoice();
-    return;
-  }
+  if (voiceActive) return;
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
     ui.notice.textContent = "Reconhecimento de voz indisponível neste navegador.";
     return;
   }
-  voice = new Recognition();
-  voice.lang = "pt-PT";
-  voice.onresult = event => {
-    const command = event.results[event.results.length - 1][0].transcript.toLowerCase();
-    if (command.includes("começar")) {
-      stopVoice();
-      useMouse();
+  stopCamera();
+  const recognition = new Recognition();
+  voice = recognition;
+  mode = "voice";
+  recognition.lang = "pt-PT";
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.onstart = () => {
+    if (voice !== recognition) return;
+    voiceActive = true;
+    if (state === "idle") beginGame();
+  };
+  recognition.onresult = event => {
+    if (voice !== recognition || state !== "play") return;
+    for (let i = event.resultIndex; i < event.results.length && state === "play"; i++) {
+      if (!event.results[i].isFinal) continue;
+      const number = spokenTarget(event.results[i][0].transcript);
+      if (number === null) continue;
+      const index = targets.findIndex(target => target.label === number);
+      if (index >= 0) selectTarget(index);
     }
   };
-  voice.onend = () => {
-    voiceActive = false;
-    ui.voice.textContent = "Comando de voz";
+  recognition.onend = () => {
+    if (voice !== recognition || !voiceActive) return;
+    voiceRestart = setTimeout(() => {
+      if (voice !== recognition || !voiceActive) return;
+      try { recognition.start(); } catch (error) { voiceFailed(); }
+    }, 700);
   };
-  voice.onerror = () => {
-    ui.notice.textContent = "Não foi possível utilizar o microfone.";
+  recognition.onerror = event => {
+    if (voice !== recognition) return;
+    if (event.error === "no-speech") return;
+    voiceFailed();
   };
   try {
-    voice.start();
+    recognition.start();
     voiceActive = true;
-    ui.voice.textContent = "Parar voz";
-    ui.notice.textContent = 'Diz "começar" para jogar com rato.';
+    ui.notice.textContent = "A pedir acesso ao microfone…";
   } catch (error) {
-    voiceActive = false;
-    ui.notice.textContent = "Não foi possível iniciar a voz.";
+    voiceFailed();
   }
+}
+
+function voiceFailed() {
+  stopVoice();
+  mode = "mouse";
+  const message = "Não foi possível usar o microfone. Verifica a permissão ou joga com rato.";
+  if (state === "idle") ui.notice.textContent = message;
+  else ui.status.textContent = message;
 }
