@@ -34,6 +34,8 @@ let voice;
 let voiceActive = false;
 let ui;
 let backdrop;
+let ml5Promise;
+let modelWait;
 
 function setup() {
   pixelDensity(1);
@@ -42,13 +44,14 @@ function setup() {
   frameRate(60);
   backdrop = createGraphics(W, H);
   backdrop.pixelDensity(1);
-  backdrop.background("#101d30");
-  backdrop.stroke(42, 62, 86);
+  backdrop.background("#ffe0ef");
+  backdrop.stroke(244, 179, 210);
   backdrop.strokeWeight(1);
   for (let x = 20; x < W; x += 32) backdrop.line(x, 0, x, H);
   for (let y = 16; y < H; y += 32) backdrop.line(0, y, W, y);
   ui = Object.fromEntries(
-    ["score", "round", "time", "status", "camera", "mouse", "pause", "repeat", "voice"]
+    ["score", "round", "time", "status", "camera", "mouse", "pause", "repeat", "voice",
+      "home", "game", "notice", "back"]
       .map(id => [id, document.getElementById(id)])
   );
   ui.camera.addEventListener("click", useCamera);
@@ -56,6 +59,7 @@ function setup() {
   ui.pause.addEventListener("click", togglePause);
   ui.repeat.addEventListener("click", repeatSequence);
   ui.voice.addEventListener("click", toggleVoice);
+  ui.back.addEventListener("click", returnHome);
   canvas.elt.addEventListener("pointerdown", onCanvasPress);
   document.addEventListener("keydown", onKey);
   document.addEventListener("visibilitychange", () => {
@@ -65,6 +69,7 @@ function setup() {
   });
   window.addEventListener("pagehide", stopCamera);
   syncUI();
+  noLoop();
 }
 
 function syncUI() {
@@ -138,9 +143,63 @@ function restartSequence() {
 }
 
 function beginGame() {
+  ui.home.hidden = true;
+  ui.game.hidden = false;
+  lastFrame = 0;
+  loop();
   round = 1;
   score = 0;
   makeRound();
+}
+
+function returnHome() {
+  stopCamera();
+  stopVoice();
+  mode = "mouse";
+  changeState("idle");
+  noLoop();
+  ui.game.hidden = true;
+  ui.home.hidden = false;
+  ui.notice.textContent = "Escolhe como jogar para começar.";
+}
+
+function loadMl5() {
+  if (typeof ml5 !== "undefined") return Promise.resolve();
+  if (!ml5Promise) {
+    ml5Promise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      const timer = setTimeout(() => {
+        script.remove();
+        reject(new Error("O modelo demorou demasiado a carregar."));
+      }, 30000);
+      script.src = "https://unpkg.com/ml5@0.6.0/dist/ml5.min.js";
+      script.onload = () => {
+        clearTimeout(timer);
+        if (typeof ml5 !== "undefined") resolve();
+        else reject(new Error("A biblioteca da mão não carregou."));
+      };
+      script.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error("Não foi possível carregar a biblioteca da mão."));
+      };
+      document.head.appendChild(script);
+    }).catch(error => {
+      ml5Promise = null;
+      throw error;
+    });
+  }
+  return ml5Promise;
+}
+
+function cameraError(error) {
+  const messages = {
+    NotReadableError: "A câmara está ocupada ou não conseguiu arrancar. Fecha outras aplicações ou separadores que a utilizem e tenta novamente.",
+    NotAllowedError: "O acesso à câmara foi recusado. Verifica a permissão no navegador.",
+    NotFoundError: "Não foi encontrada uma câmara.",
+    NotSupportedError: "A câmara requer HTTPS ou localhost.",
+    OverconstrainedError: "A câmara não suporta a configuração pedida."
+  };
+  return messages[error.name] || error.message || "Não foi possível iniciar a câmara.";
 }
 
 function useMouse() {
@@ -152,21 +211,29 @@ function useMouse() {
 
 async function useCamera() {
   if (cameraLoading) return;
+  stopVoice();
   cameraLoading = true;
   ui.camera.disabled = true;
   ui.mouse.disabled = true;
-  ui.status.textContent = "A preparar a câmara e o modelo…";
+  ui.voice.disabled = true;
+  ui.notice.textContent = "A preparar a câmara…";
   try {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error("A câmara requer HTTPS ou localhost.");
     }
-    if (typeof ml5 === "undefined") throw new Error("Não foi possível carregar o modelo.");
     if (!stream) {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: 30, max: 30 } },
-        audio: false
-      });
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: 30 } },
+          audio: false
+        });
+      } catch (error) {
+        if (error.name !== "OverconstrainedError") throw error;
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
     }
+    ui.notice.textContent = "A carregar o modelo da mão…";
+    await loadMl5();
     if (!video) {
       video = createVideo([]);
       video.size(W, H);
@@ -179,6 +246,7 @@ async function useCamera() {
     if (!handPose) {
       handPose = ml5.handpose(video, () => {
         modelReady = true;
+        clearTimeout(modelWait);
         if (mode === "camera" && state === "idle") beginGame();
       });
       handPose.on("predict", results => {
@@ -196,19 +264,29 @@ async function useCamera() {
     if (modelReady) beginGame();
     else {
       changeState("idle");
-      ui.status.textContent = "A carregar o modelo de mão…";
+      ui.notice.textContent = "A carregar o modelo da mão…";
+      clearTimeout(modelWait);
+      modelWait = setTimeout(() => {
+        if (!modelReady && mode === "camera") {
+          stopCamera();
+          mode = "mouse";
+          ui.notice.textContent = "O modelo não iniciou. Recarrega a página para tentar novamente ou joga com rato.";
+        }
+      }, 45000);
     }
   } catch (error) {
     stopCamera();
-    ui.status.textContent = "Não foi possível iniciar a câmara. " + error.message + " Podes jogar com rato.";
+    ui.notice.textContent = cameraError(error) + " Podes jogar com rato.";
   } finally {
     cameraLoading = false;
     ui.camera.disabled = false;
     ui.mouse.disabled = false;
+    ui.voice.disabled = false;
   }
 }
 
 function stopCamera() {
+  clearTimeout(modelWait);
   if (stream) {
     for (const track of stream.getTracks()) track.stop();
     stream = null;
@@ -442,7 +520,7 @@ function toggleVoice() {
   }
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
-    ui.status.textContent = "Reconhecimento de voz indisponível neste navegador.";
+    ui.notice.textContent = "Reconhecimento de voz indisponível neste navegador.";
     return;
   }
   voice = new Recognition();
@@ -459,15 +537,15 @@ function toggleVoice() {
     ui.voice.textContent = "Comando de voz";
   };
   voice.onerror = () => {
-    ui.status.textContent = "Não foi possível utilizar o microfone.";
+    ui.notice.textContent = "Não foi possível utilizar o microfone.";
   };
   try {
     voice.start();
     voiceActive = true;
     ui.voice.textContent = "Parar voz";
-    ui.status.textContent = 'Diz "começar" para jogar com rato.';
+    ui.notice.textContent = 'Diz "começar" para jogar com rato.';
   } catch (error) {
     voiceActive = false;
-    ui.status.textContent = "Não foi possível iniciar a voz.";
+    ui.notice.textContent = "Não foi possível iniciar a voz.";
   }
 }
