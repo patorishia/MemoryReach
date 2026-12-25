@@ -17,6 +17,9 @@ let sequence = [];
 let step = 0;
 let phaseMs = 0;
 let playMs = 0;
+let totalPlayMs = 0;
+let lastPreviewSlot = -1;
+let panelOpen = false;
 let pausedState = "play";
 let lastFrame = 0;
 let lastHudSecond = -1;
@@ -76,6 +79,14 @@ function setup() {
     stopCamera();
     stopVoice();
   });
+  if (typeof MemoryExtras !== "undefined") {
+    MemoryExtras.setup(() => {
+      panelOpen = true;
+      if (state === "show" || state === "play") togglePause();
+    }, () => {
+      panelOpen = false;
+    });
+  }
   syncUI();
   noLoop();
 }
@@ -111,8 +122,14 @@ function updateClock() {
 function changeState(next) {
   state = next;
   phaseMs = 0;
+  if (next === "show") lastPreviewSlot = -1;
+  if (next === "success" || next === "fail") playEffect(next);
   clearHover();
   syncUI();
+}
+
+function playEffect(kind, label) {
+  if (typeof MemoryExtras !== "undefined") MemoryExtras.effect(kind, label);
 }
 
 function clearHover() {
@@ -157,6 +174,8 @@ function beginGame() {
   loop();
   round = 1;
   score = 0;
+  totalPlayMs = 0;
+  if (typeof MemoryExtras !== "undefined") MemoryExtras.begin();
   makeRound();
 }
 
@@ -336,8 +355,10 @@ function selectTarget(index) {
   clearHover();
   if (step === sequence.length) {
     score++;
+    totalPlayMs += playMs;
+    if (typeof MemoryExtras !== "undefined") MemoryExtras.record(score, totalPlayMs);
     changeState("success");
-  }
+  } else playEffect("hit");
 }
 
 function onCanvasPress(event) {
@@ -349,6 +370,8 @@ function onCanvasPress(event) {
 }
 
 function onKey(event) {
+  if (event.target && ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName)) return;
+  if (typeof document !== "undefined" && document.querySelector("dialog[open]")) return;
   if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.code === "Space" && event.target.tagName !== "BUTTON") {
     event.preventDefault();
@@ -365,8 +388,14 @@ function targetAt(x, y) {
 }
 
 function updateGame(dt, now) {
+  if (panelOpen) return;
   if (state === "show") {
     phaseMs += dt;
+    const slot = Math.floor(phaseMs / (SHOW_MS + GAP_MS));
+    if (slot < sequence.length && phaseMs % (SHOW_MS + GAP_MS) < SHOW_MS && slot !== lastPreviewSlot) {
+      lastPreviewSlot = slot;
+      playEffect("preview", targets[sequence[slot]].label);
+    }
     if (phaseMs >= sequence.length * (SHOW_MS + GAP_MS)) changeState("play");
   } else if (state === "play") {
     playMs += dt;
