@@ -44,6 +44,8 @@ const MemoryExtras = (() => {
     };
   }
 
+  function getName() { return settings.name; }
+
   function record(score, time) {
     if (!session || score <= 0) return;
     scores = rank([
@@ -120,7 +122,7 @@ const MemoryExtras = (() => {
     volume.value = settings.volume;
     value.textContent = settings.volume + "%";
     mute.checked = settings.muted;
-    name.value = settings.name;
+    name.value = settings.name === "Jogador" ? "" : settings.name;
     volume.addEventListener("input", () => {
       settings.volume = Number(volume.value);
       value.textContent = settings.volume + "%";
@@ -130,10 +132,20 @@ const MemoryExtras = (() => {
       settings.muted = mute.checked;
       write(SETTINGS_KEY, settings);
     });
-    name.addEventListener("change", () => {
-      settings.name = name.value.trim().slice(0, 20) || "Jogador";
-      name.value = settings.name;
+    name.addEventListener("input", () => name.setCustomValidity(""));
+    document.getElementById("name-form").addEventListener("submit", event => {
+      event.preventDefault();
+      const entered = name.value.trim().slice(0, 20);
+      if (!entered) {
+        name.setCustomValidity("Escreve o teu nome.");
+        name.reportValidity();
+        return;
+      }
+      settings.name = entered;
       write(SETTINGS_KEY, settings);
+      document.getElementById("welcome").hidden = true;
+      document.getElementById("home").hidden = false;
+      document.getElementById("camera").focus();
     });
     document.addEventListener("pointerdown", unlock, true);
     document.addEventListener("keydown", unlock, true);
@@ -152,7 +164,7 @@ const MemoryExtras = (() => {
     document.querySelectorAll("dialog.panel").forEach(panel => panel.addEventListener("close", onPanelClose));
   }
 
-  return { setup, begin, record, effect, rank, cleanSettings };
+  return { setup, begin, record, effect, rank, cleanSettings, getName };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = MemoryExtras;
