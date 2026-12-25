@@ -1,6 +1,6 @@
-# MemoryReach · Donut Arcade
+# MemoryReach · Memória visual
 
-Jogo de memória visual com um menu rosa animado, alvos coloridos e interação por câmara, rato ou teclado.
+Jogo de memória visual com um menu de alvos luminosos animados e interação por câmara, rato ou teclado.
 
 ## Executar
 
