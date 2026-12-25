@@ -33,6 +33,10 @@ let cameraLoading = false;
 let voice;
 let voiceActive = false;
 let voiceRestart;
+let voiceStartWatch;
+let voiceListening = false;
+let voiceAttempts = 0;
+let voiceStartedAt = 0;
 let ui;
 let backdrop;
 let ml5Promise;
@@ -79,8 +83,8 @@ function setup() {
 function syncUI() {
   const messages = {
     idle: "Escolhe como jogar para começar.",
-    show: mode === "voice" ? "Microfone ativo. Memoriza a ordem dos alvos." : "Memoriza a ordem dos alvos.",
-    play: mode === "voice" ? "Diz o número do alvo para o selecionar." : "Repete a sequência.",
+    show: mode === "voice" ? (voiceListening ? "Microfone ativo. Memoriza a ordem dos alvos." : "A reconectar o microfone…") : "Memoriza a ordem dos alvos.",
+    play: mode === "voice" ? (voiceListening ? "Diz o número do alvo para o selecionar." : "A reconectar o microfone…") : "Repete a sequência.",
     pause: mode === "voice" ? "Jogo em pausa. O microfone continua ativo." : "Jogo em pausa.",
     success: "Muito bem! Próxima ronda.",
     fail: "Ordem incorreta. Vais tentar novamente."
@@ -516,7 +520,10 @@ function drawIdle() {
 
 function stopVoice() {
   clearTimeout(voiceRestart);
+  clearTimeout(voiceStartWatch);
   voiceActive = false;
+  voiceListening = false;
+  voiceAttempts = 0;
   if (voice) {
     voice.onend = null;
     voice.onresult = null;
@@ -545,6 +552,44 @@ function isStartCommand(transcript) {
   return ["comecar", "comecar jogo", "comecar o jogo"].includes(command);
 }
 
+function voiceConnectionStatus(connected) {
+  if (!ui || mode !== "voice") return;
+  if (state === "idle") {
+    ui.notice.textContent = connected ? 'Microfone ativo. Diz “começar” para iniciar.' : "A reconectar o microfone…";
+  } else if (state === "play") {
+    ui.status.textContent = connected ? "Diz o número do alvo para o selecionar." : "A reconectar o microfone…";
+  } else if (state === "show") {
+    ui.status.textContent = connected ? "Microfone ativo. Memoriza a ordem dos alvos." : "A reconectar o microfone…";
+  }
+}
+
+function watchVoiceStart(recognition) {
+  clearTimeout(voiceStartWatch);
+  voiceStartWatch = setTimeout(() => {
+    if (voice !== recognition || !voiceActive || voiceListening) return;
+    try { recognition.abort(); } catch (error) { /* Session already ended. */ }
+    scheduleVoiceRestart(recognition);
+  }, 10000);
+}
+
+function scheduleVoiceRestart(recognition) {
+  if (voice !== recognition || !voiceActive) return;
+  clearTimeout(voiceRestart);
+  clearTimeout(voiceStartWatch);
+  voiceConnectionStatus(false);
+  const delay = Math.min(500 * 2 ** Math.min(voiceAttempts++, 4), 5000);
+  voiceRestart = setTimeout(() => {
+    if (voice !== recognition || !voiceActive || voiceListening) return;
+    try {
+      recognition.start();
+      watchVoiceStart(recognition);
+    } catch (error) {
+      // Some browsers finish the previous session asynchronously.
+      scheduleVoiceRestart(recognition);
+    }
+  }, delay);
+}
+
 function toggleVoice() {
   if (voiceActive) {
     stopVoice();
@@ -567,7 +612,11 @@ function toggleVoice() {
   recognition.onstart = () => {
     if (voice !== recognition) return;
     voiceActive = true;
-    if (state === "idle") ui.notice.textContent = 'Microfone ativo. Diz “começar” para iniciar.';
+    voiceListening = true;
+    voiceStartedAt = performance.now();
+    clearTimeout(voiceRestart);
+    clearTimeout(voiceStartWatch);
+    voiceConnectionStatus(true);
   };
   recognition.onresult = event => {
     if (voice !== recognition) return;
@@ -591,19 +640,28 @@ function toggleVoice() {
   };
   recognition.onend = () => {
     if (voice !== recognition || !voiceActive) return;
-    voiceRestart = setTimeout(() => {
-      if (voice !== recognition || !voiceActive) return;
-      try { recognition.start(); } catch (error) { voiceFailed(); }
-    }, 700);
+    if (voiceListening && performance.now() - voiceStartedAt > 10000) voiceAttempts = 0;
+    voiceListening = false;
+    scheduleVoiceRestart(recognition);
   };
   recognition.onerror = event => {
     if (voice !== recognition) return;
-    if (event.error === "no-speech") return;
-    voiceFailed();
+    voiceListening = false;
+    clearTimeout(voiceStartWatch);
+    if (["not-allowed", "service-not-allowed", "language-not-supported", "aborted"].includes(event.error)) {
+      voiceFailed();
+      return;
+    }
+    if (event.error === "audio-capture" && voiceAttempts >= 3) {
+      voiceFailed();
+      return;
+    }
+    scheduleVoiceRestart(recognition);
   };
   try {
-    recognition.start();
     voiceActive = true;
+    recognition.start();
+    watchVoiceStart(recognition);
     ui.voice.textContent = "Parar voz";
     ui.notice.textContent = "A pedir acesso ao microfone…";
   } catch (error) {
