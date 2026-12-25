@@ -1,449 +1,473 @@
-// ===============================
-// UI STATE VARIABLES
-// ===============================
+// The canvas uses fixed logical coordinates. CSS scales it to fit the page.
+const W = 640;
+const H = 480;
+const RADIUS = 35;
+const COLORS = ["#55d9c2", "#ffba69", "#91aaff", "#f58ab2", "#81d8fa", "#d0a2ff"];
+const SHOW_MS = 850;
+const GAP_MS = 220;
+const DWELL_MS = 280;
+const FINGER_TTL = 500;
+
+let state = "idle";
+let mode = "mouse";
 let round = 1;
-let startTime = 0;
-let elapsedTime = 0;
-
-// Gesture buttons
-let btnStart = { x: 450, y: 430, w: 120, h: 40, label: "Start" };
-let btnRepeat = { x: 320, y: 430, w: 120, h: 40, label: "Repeat" };
-let btnStop = { x: 450, y: 430, w: 120, h: 40, label: "Stop" };
-
-// ===============================
-// SPEECH RECOGNITION
-// ===============================
-let recognition;
-
-
-//for button activation delay
-let lastActivation = 0;
-let activationDelay = 800; // ms
-
-
-// ===============================
-// VIDEO + HANDPOSE
-// ===============================
-let video;
-let handPose;
-let predictions = [];
-let fingerX = 0;
-let fingerY = 0;
-
-// ===============================
-// GAME LOGIC
-// ===============================
-let circles = [];
-let sequence = [];
-let totalCircles = 3;
-let minDist = 120;
-
-let playerStep = 0;
 let score = 0;
+let targets = [];
+let sequence = [];
+let step = 0;
+let phaseMs = 0;
+let playMs = 0;
+let pausedState = "play";
+let lastFrame = 0;
+let lastHudSecond = -1;
+let hovered = -1;
+let dwell = 0;
+let finger = null;
+let rawFinger = null;
+let fingerSeen = 0;
+let video;
+let stream;
+let handPose;
+let modelReady = false;
+let cameraLoading = false;
+let voice;
+let voiceActive = false;
+let ui;
+let backdrop;
 
-let gameState = "idle";
-// idle, show, play, success, fail, pause
-
-let showIndex = 0;
-let showTimer = 0;
-let showDelay = 60;
-
-// ===============================
-// SETUP
-// ===============================
 function setup() {
-  createCanvas(640, 480);
+  pixelDensity(1);
+  const canvas = createCanvas(W, H);
+  canvas.parent("canvas-host");
+  frameRate(60);
+  backdrop = createGraphics(W, H);
+  backdrop.pixelDensity(1);
+  backdrop.background("#101d30");
+  backdrop.stroke(42, 62, 86);
+  backdrop.strokeWeight(1);
+  for (let x = 20; x < W; x += 32) backdrop.line(x, 0, x, H);
+  for (let y = 16; y < H; y += 32) backdrop.line(0, y, W, y);
+  ui = Object.fromEntries(
+    ["score", "round", "time", "status", "camera", "mouse", "pause", "repeat", "voice"]
+      .map(id => [id, document.getElementById(id)])
+  );
+  ui.camera.addEventListener("click", useCamera);
+  ui.mouse.addEventListener("click", useMouse);
+  ui.pause.addEventListener("click", togglePause);
+  ui.repeat.addEventListener("click", repeatSequence);
+  ui.voice.addEventListener("click", toggleVoice);
+  canvas.elt.addEventListener("pointerdown", onCanvasPress);
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && (state === "show" || state === "play")) togglePause();
+    lastFrame = 0;
+    clearHover();
+  });
+  window.addEventListener("pagehide", stopCamera);
+  syncUI();
+}
 
-  // Start webcam
-  video = createCapture(VIDEO, { flipped: true });
-  video.hide();
+function syncUI() {
+  const messages = {
+    idle: "Escolhe como jogar para começar.",
+    show: "Memoriza a ordem dos alvos.",
+    play: "Repete a sequência.",
+    pause: "Jogo em pausa.",
+    success: "Muito bem! Próxima ronda.",
+    fail: "Ordem incorreta. Vais tentar novamente."
+  };
+  ui.status.textContent = messages[state];
+  ui.score.textContent = score;
+  ui.round.textContent = round;
+  ui.pause.disabled = !["show", "play", "pause"].includes(state);
+  ui.pause.textContent = state === "pause" ? "Continuar" : "Pausa";
+  ui.repeat.disabled = !["show", "play", "pause"].includes(state);
+  ui.camera.disabled = cameraLoading;
+  ui.mouse.disabled = cameraLoading;
+  updateClock();
+}
 
-  // Load Handpose model
-  handPose = ml5.handpose(video, modelReady);
-  handPose.on("predict", results => predictions = results);
-
-  // Voice recognition only for starting the game
-  if ("webkitSpeechRecognition" in window) {
-    recognition = new webkitSpeechRecognition();
-    recognition.lang = "en-US";
-
-    recognition.onresult = event => {
-      let transcript = event.results[event.results.length - 1][0].transcript.trim().toLowerCase();
-      lastVoiceCommand = transcript;
-
-      if (gameState === "idle" && transcript.includes("start") && transcript.includes("game")) {
-        startGame();
-        recognition.stop(); // disable voice after starting
-      }
-    };
-
-    recognition.start();
+function updateClock() {
+  const seconds = Math.floor(playMs / 1000);
+  if (seconds !== lastHudSecond) {
+    ui.time.textContent = seconds + " s";
+    lastHudSecond = seconds;
   }
 }
 
-function modelReady() {
-  console.log("Handpose model loaded.");
+function changeState(next) {
+  state = next;
+  phaseMs = 0;
+  clearHover();
+  syncUI();
 }
 
-// ===============================
-// MAIN DRAW LOOP
-// ===============================
-function draw() {
-  background(0);
+function clearHover() {
+  hovered = -1;
+  dwell = 0;
+}
 
-  // Draw video without stretching (keeps hand detection accurate)
-  if (gameState !== "idle") {
-    image(video, 0, 0, video.width, video.height);
+function shuffled(values) {
+  const result = values.slice();
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
   }
-
-  // State rendering
-  if (gameState === "idle") drawStartScreen();
-  if (gameState === "pause") drawPauseScreen();
-  if (gameState === "success") drawSuccessScreen();
-  if (gameState === "fail") drawFailScreen();
-  if (gameState === "show") showSequence();
-
-  if (gameState === "play") {
-    updateFinger();
-    drawCircles();
-    checkTouch();
-    elapsedTime = floor((millis() - startTime) / 1000);
-  }
-
-  drawBottomBar();
-  drawFinger();
-
+  return result;
 }
 
-// ===============================
-// INPUT HANDLING
-// ===============================
-function handleVoiceCommand(cmd) {
-  if (gameState === "idle" && cmd.includes("start") && cmd.includes("game")) {
-    startGame();
-  }
-  
+function makeRound() {
+  // Six well-spaced positions guarantee bounded generation at every level.
+  const slots = shuffled([0, 1, 2, 3, 4, 5]).slice(0, Math.min(3 + round - 1, 6));
+  targets = slots.map(slot => ({
+    x: 110 + (slot % 3) * 210 + (Math.random() - 0.5) * 20,
+    y: 145 + Math.floor(slot / 3) * 190 + (Math.random() - 0.5) * 20,
+    label: slot + 1,
+    color: COLORS[slot],
+    hit: false
+  }));
+  sequence = shuffled(targets.map((_, i) => i));
+  restartSequence();
 }
 
-// ===============================
-// HAND TRACKING
-// ===============================
-function updateFinger() {
-  if (predictions.length > 0) {
-    let index = predictions[0].landmarks[8];
-    fingerX = width - index[0];
-    fingerY = index[1];
-  }
+function restartSequence() {
+  step = 0;
+  playMs = 0;
+  for (const target of targets) target.hit = false;
+  changeState("show");
 }
 
-function drawFinger() {
-  fill(255, 0, 0);
-  noStroke();
-  circle(fingerX, fingerY, 20);
+function beginGame() {
+  round = 1;
+  score = 0;
+  makeRound();
 }
 
-// ===============================
-// GAME ELEMENTS
-// ===============================
-function createCircles() {
-  circles = [];
+function useMouse() {
+  mode = "mouse";
+  stopCamera();
+  stopVoice();
+  beginGame();
+}
 
-  for (let i = 0; i < totalCircles; i++) {
-    let valid = false;
-    let x, y;
-
-    while (!valid) {
-      x = random(100, width - 100);
-      y = random(100, height - 200); // prevents circles from entering bottom bar
-
-      valid = true;
-      for (let c of circles) {
-        if (dist(x, y, c.x, c.y) < minDist) valid = false;
-      }
+async function useCamera() {
+  if (cameraLoading) return;
+  cameraLoading = true;
+  ui.camera.disabled = true;
+  ui.mouse.disabled = true;
+  ui.status.textContent = "A preparar a câmara e o modelo…";
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error("A câmara requer HTTPS ou localhost.");
     }
-
-    circles.push({
-      x: x,
-      y: y,
-      r: 40,
-      color: [random(100, 255), random(100, 255), random(100, 255)],
-      hit: false
-    });
-  }
-}
-
-function drawCircles() {
-  for (let c of circles) {
-    fill(c.hit ? [0, 255, 0] : c.color);
-    noStroke();
-    circle(c.x, c.y, c.r * 2);
-  }
-}
-
-function generateSequence() {
-  sequence = [];
-  for (let i = 0; i < totalCircles; i++) sequence.push(i);
-  shuffle(sequence, true);
-
-  playerStep = 0;
-  for (let c of circles) c.hit = false;
-}
-
-// ===============================
-// GAMEPLAY LOGIC
-// ===============================
-function showSequence() {
-  if (showIndex < sequence.length) {
-    if (frameCount - showTimer < showDelay) {
-      let c = circles[sequence[showIndex]];
-      fill(c.color);
-      noStroke();
-      circle(c.x, c.y, c.r * 2);
-    } else {
-      showIndex++;
-      showTimer = frameCount;
+    if (typeof ml5 === "undefined") throw new Error("Não foi possível carregar o modelo.");
+    if (!stream) {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: 30, max: 30 } },
+        audio: false
+      });
     }
-  } else {
-    showIndex = 0;
-    gameState = "play";
+    if (!video) {
+      video = createVideo([]);
+      video.size(W, H);
+      video.hide();
+      video.elt.muted = true;
+      video.elt.playsInline = true;
+    }
+    video.elt.srcObject = stream;
+    await video.elt.play();
+    if (!handPose) {
+      handPose = ml5.handpose(video, () => {
+        modelReady = true;
+        if (mode === "camera" && state === "idle") beginGame();
+      });
+      handPose.on("predict", results => {
+        const index = results[0] && results[0].landmarks[8];
+        if (index && Number.isFinite(index[0]) && Number.isFinite(index[1])) {
+          rawFinger = { x: W - index[0], y: index[1] };
+          fingerSeen = performance.now();
+        } else {
+          rawFinger = null;
+        }
+      });
+    }
+    mode = "camera";
+    stopVoice();
+    if (modelReady) beginGame();
+    else {
+      changeState("idle");
+      ui.status.textContent = "A carregar o modelo de mão…";
+    }
+  } catch (error) {
+    stopCamera();
+    ui.status.textContent = "Não foi possível iniciar a câmara. " + error.message + " Podes jogar com rato.";
+  } finally {
+    cameraLoading = false;
+    ui.camera.disabled = false;
+    ui.mouse.disabled = false;
   }
 }
 
-function checkTouch() {
-  if (predictions.length === 0) return;
+function stopCamera() {
+  if (stream) {
+    for (const track of stream.getTracks()) track.stop();
+    stream = null;
+  }
+  if (video) {
+    video.elt.pause();
+    video.elt.srcObject = null;
+  }
+  rawFinger = null;
+  finger = null;
+}
 
-  let current = sequence[playerStep];
-  let c = circles[current];
-  let d = dist(fingerX, fingerY, c.x, c.y);
+function togglePause() {
+  if (state === "pause") {
+    state = pausedState;
+    clearHover();
+    syncUI();
+  } else if (state === "show" || state === "play") {
+    pausedState = state;
+    state = "pause";
+    clearHover();
+    syncUI();
+  }
+}
 
-  // Correct circle
-  if (d < c.r) {
-    c.hit = true;
-    playerStep++;
+function repeatSequence() {
+  if (["show", "play", "pause"].includes(state)) restartSequence();
+}
 
-    if (playerStep >= sequence.length) {
-      score++;
-      gameState = "success";
-      setTimeout(startNewRound, 1000);
-    }
+function selectTarget(index) {
+  if (state !== "play" || !targets[index]) return;
+  if (targets[index].hit) return;
+  if (sequence[step] !== index) {
+    changeState("fail");
     return;
   }
+  targets[index].hit = true;
+  step++;
+  clearHover();
+  if (step === sequence.length) {
+    score++;
+    changeState("success");
+  }
+}
 
-  // Wrong circle
-  for (let i = 0; i < circles.length; i++) {
-    if (i === current || circles[i].hit) continue;
+function onCanvasPress(event) {
+  if (mode !== "mouse" || state !== "play") return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  const x = (event.clientX - rect.left) * W / rect.width;
+  const y = (event.clientY - rect.top) * H / rect.height;
+  selectTarget(targetAt(x, y));
+}
 
-    let d2 = dist(fingerX, fingerY, circles[i].x, circles[i].y);
-    if (d2 < circles[i].r) {
-      gameState = "fail";
-      setTimeout(startNewRound, 1500);
-      return;
+function onKey(event) {
+  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.code === "Space" && event.target.tagName !== "BUTTON") {
+    event.preventDefault();
+    togglePause();
+  }
+  if (/^[1-6]$/.test(event.key) && state === "play") {
+    const index = targets.findIndex(target => target.label === Number(event.key));
+    if (index >= 0) selectTarget(index);
+  }
+}
+
+function targetAt(x, y) {
+  return targets.findIndex(t => (x - t.x) ** 2 + (y - t.y) ** 2 < RADIUS ** 2);
+}
+
+function updateGame(dt, now) {
+  if (state === "show") {
+    phaseMs += dt;
+    if (phaseMs >= sequence.length * (SHOW_MS + GAP_MS)) changeState("play");
+  } else if (state === "play") {
+    playMs += dt;
+    updateClock();
+    if (mode === "camera") {
+      if (!rawFinger || now - fingerSeen > FINGER_TTL) {
+        finger = null;
+        clearHover();
+        return;
+      }
+      // Time-based smoothing stays consistent across different frame rates.
+      const alpha = 1 - Math.exp(-dt / 85);
+      if (!finger) finger = { x: rawFinger.x, y: rawFinger.y };
+      else {
+        finger.x += (rawFinger.x - finger.x) * alpha;
+        finger.y += (rawFinger.y - finger.y) * alpha;
+      }
+      const index = targetAt(finger.x, finger.y);
+      if (index < 0 || targets[index].hit) clearHover();
+      else if (index !== hovered) {
+        hovered = index;
+        dwell = 0;
+      } else {
+        dwell += dt;
+        if (dwell >= DWELL_MS) selectTarget(index);
+      }
+    }
+  } else if (state === "success" || state === "fail") {
+    phaseMs += dt;
+    if (phaseMs >= 1500) {
+      if (state === "success") {
+        round++;
+        makeRound();
+      } else restartSequence();
     }
   }
 }
 
-// ===============================
-// UI SCREENS
-// ===============================
-function drawStartScreen() {
-  background(0);
-  fill(255);
+function draw() {
+  const now = performance.now();
+  const dt = lastFrame ? Math.min(now - lastFrame, 100) : 0;
+  lastFrame = now;
+  updateGame(dt, now);
+  background("#101d30");
+  if (mode === "camera" && video && video.elt.readyState >= 2 && state !== "idle") {
+    push();
+    translate(W, 0);
+    scale(-1, 1);
+    image(video, 0, 0, W, H);
+    pop();
+    noStroke();
+    fill(10, 22, 40, 100);
+    rect(0, 0, W, H);
+  } else {
+    drawGrid();
+  }
+  drawCorners();
+  if (state === "show") {
+    const slot = Math.floor(phaseMs / (SHOW_MS + GAP_MS));
+    if (slot < sequence.length && phaseMs % (SHOW_MS + GAP_MS) < SHOW_MS) {
+      drawTarget(targets[sequence[slot]], true);
+    }
+    drawCaption("Memoriza · " + Math.min(slot + 1, sequence.length) + "/" + sequence.length);
+  } else if (state === "play") {
+    for (let i = 0; i < targets.length; i++) drawTarget(targets[i], false);
+    drawCaption("A tua vez · " + (step + 1) + "/" + sequence.length);
+  } else if (state === "idle") {
+    drawIdle();
+  } else if (state === "pause" || state === "success" || state === "fail") {
+    const label = state === "pause" ? "Em pausa" : state === "success" ? "Ronda concluída" : "Tenta novamente";
+    noStroke();
+    fill(10, 20, 35, 185);
+    rect(0, 0, W, H);
+    fill(state === "fail" ? "#ffae91" : "#6de1cb");
+    textAlign(CENTER, CENTER);
+    textSize(30);
+    text(label, W / 2, H / 2);
+  }
+  if (mode === "camera" && state === "play" && finger) {
+    noFill();
+    stroke("#ffffff");
+    strokeWeight(2);
+    circle(finger.x, finger.y, 18);
+  }
+}
+
+function drawGrid() {
+  image(backdrop, 0, 0);
+}
+
+function drawCorners() {
+  noFill();
+  stroke("#72b8bd");
+  strokeWeight(2);
+  for (const [x, y, sx, sy] of [[12, 12, 1, 1], [W - 12, 12, -1, 1],
+    [12, H - 12, 1, -1], [W - 12, H - 12, -1, -1]]) {
+    line(x, y, x + 20 * sx, y);
+    line(x, y, x, y + 20 * sy);
+  }
+}
+
+function drawTarget(target, active) {
+  noStroke();
+  fill(12, 22, 38, 210);
+  circle(target.x, target.y, RADIUS * 2 + 9);
+  fill(target.hit ? "#59d99d" : target.color);
+  circle(target.x, target.y, RADIUS * 2);
+  noFill();
+  stroke(255, 255, 255, active ? 240 : 130);
+  strokeWeight(active ? 3 : 1);
+  circle(target.x, target.y, RADIUS * 2 - 9);
+  if (hovered >= 0 && targets[hovered] === target && state === "play") {
+    stroke("#ffffff");
+    strokeWeight(4);
+    arc(target.x, target.y, 84, 84, -HALF_PI, -HALF_PI + TWO_PI * Math.min(dwell / DWELL_MS, 1));
+  }
+  noStroke();
+  fill("#102039");
   textAlign(CENTER, CENTER);
-
-  textSize(48);
-  text("MemoryReach", width / 2, height / 2 - 60);
-
   textSize(22);
-  text('Say: "start game"', width / 2, height / 2);
-
+  text(target.hit ? "✓" : String(target.label), target.x, target.y);
 }
 
-function drawSuccessScreen() {
-  fill(0, 200, 0, 150);
-  rect(0, 0, width, height);
-
-  fill(255);
-  textAlign(CENTER, CENTER);
-  textSize(40);
-  text("Good job!", width / 2, height / 2);
-}
-
-function drawFailScreen() {
-  background(200, 0, 0, 150);
-
-  fill(255);
-  textAlign(CENTER, CENTER);
-  textSize(40);
-  text("Wrong circle!", width / 2, height / 2);
-}
-
-function drawPauseScreen() {
-  fill(0, 0, 0, 180);
-  rect(0, 0, width, height);
-
-  fill(255);
-  textAlign(CENTER, CENTER);
-  textSize(40);
-  text("Game Paused", width / 2, height / 2 - 40);
-
-  textSize(20);
-  text("Touch Start to continue", width / 2, height / 2 + 10);
-
-
-}
-
-// ===============================
-// BOTTOM BAR UI
-// ===============================
-function drawBottomBar() {
-  if (gameState === "idle") return;
-
-  let barHeight = 150;
-  let barY = height - barHeight;
-
-  fill(0, 0, 0, 180);
-  rect(0, barY, width, barHeight);
-
-  fill(255);
-  textSize(24);
-  textAlign(CENTER, TOP);
-
-  let spacing = width / 3;
-  text("Score: " + score, spacing * 0.5, barY + 10);
-  text("Round: " + round, spacing * 1.5, barY + 10);
-  text("Time: " + elapsedTime + "s", spacing * 2.5, barY + 10);
-
-
-
-  let buttonY = barY + 70;
-
-  btnRepeat.x = width / 2 - 150;
-  btnRepeat.y = buttonY;
-
-  btnStart.x = width / 2 + 20;
-  btnStart.y = buttonY;
-
-  btnStop.x = width / 2 + 20;
-  btnStop.y = buttonY;
-
-  if (gameState === "show" || gameState === "play") {
-    drawButton(btnRepeat);
-    checkButtonHover(btnRepeat, "repeat");
-
-    drawButton(btnStop);
-    checkButtonHover(btnStop, "stop");
-  }
-
-  if (gameState === "pause" || gameState === "success" || gameState === "fail") {
-    drawButton(btnRepeat);
-    checkButtonHover(btnRepeat, "repeat");
-
-    drawButton(btnStart);
-    checkButtonHover(btnStart, "start");
-  }
-
-  if (gameState === "show") {
-    textAlign(CENTER, TOP);
-    textSize(28);
-    fill(255);
-    text("Memorize the sequence", width / 2, 20);
-  }
-
-  if (gameState === "play") {
-    textAlign(CENTER, TOP);
-    textSize(28);
-    fill(255);
-    text("Your turn", width / 2, 20);
-  }
-
-
-
-}
-
-// ===============================
-// BUTTONS
-// ===============================
-function drawButton(btn) {
-  let hovering =
-    fingerX > btn.x && fingerX < btn.x + btn.w &&
-    fingerY > btn.y && fingerY < btn.y + btn.h;
-
-  fill(hovering ? 200 : 255);
-  rect(btn.x, btn.y, btn.w, btn.h, 10);
-
-  fill(0);
+function drawCaption(label) {
+  noStroke();
+  fill(10, 20, 35, 220);
+  rect(160, 12, 320, 38, 12);
+  fill("#e8f1ff");
   textAlign(CENTER, CENTER);
   textSize(18);
-  text(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
+  text(label, W / 2, 31);
 }
 
-function checkButtonHover(btn, action) {
-  if (predictions.length === 0) return;
+function drawIdle() {
+  noFill();
+  stroke("#4caaa7");
+  strokeWeight(2);
+  circle(W / 2, H / 2, 170);
+  circle(W / 2, H / 2, 145);
+  noStroke();
+  fill("#6de1cb");
+  circle(W / 2, H / 2, 12);
+}
 
-  let hovering =
-    fingerX > btn.x && fingerX < btn.x + btn.w &&
-    fingerY > btn.y && fingerY < btn.y + btn.h;
-
-  if (hovering && millis() - lastActivation > activationDelay) {
-    lastActivation = millis();
-
-    if (action === "start") startGame();
-    if (action === "repeat") repeatGame();
-    if (action === "stop") stopGame();
+function stopVoice() {
+  if (voice) {
+    voice.onend = null;
+    try { voice.stop(); } catch (error) { /* Already stopped. */ }
+    voice = null;
   }
+  voiceActive = false;
+  if (ui) ui.voice.textContent = "Comando de voz";
 }
 
-// ===============================
-// GAME STATE CONTROL
-// ===============================
-function startGame() {
-  if (recognition) recognition.stop();
-
-  if (gameState === "pause") {
-    startTime = millis() - elapsedTime * 1000;
-    gameState = "play";
+function toggleVoice() {
+  if (voiceActive) {
+    stopVoice();
     return;
   }
-
-  score = 0;
-  round = 1;
-  startTime = millis();
-
-  createCircles();
-  generateSequence();
-
-  showIndex = 0;
-  showTimer = frameCount;
-
-  gameState = "show";
-}
-
-function repeatGame() {
-  startTime = millis();
-  playerStep = 0;
-
-  for (let c of circles) c.hit = false;
-
-  showIndex = 0;
-  showTimer = frameCount;
-
-  gameState = "show";
-}
-
-function stopGame() {
-  gameState = "pause";
-}
-
-function startNewRound() {
-  round++;
-  playerStep = 0;
-
-  createCircles();
-  generateSequence();
-
-  showIndex = 0;
-  showTimer = frameCount;
-
-  startTime = millis();
-  gameState = "show";
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    ui.status.textContent = "Reconhecimento de voz indisponível neste navegador.";
+    return;
+  }
+  voice = new Recognition();
+  voice.lang = "pt-PT";
+  voice.onresult = event => {
+    const command = event.results[event.results.length - 1][0].transcript.toLowerCase();
+    if (command.includes("começar")) {
+      stopVoice();
+      useMouse();
+    }
+  };
+  voice.onend = () => {
+    voiceActive = false;
+    ui.voice.textContent = "Comando de voz";
+  };
+  voice.onerror = () => {
+    ui.status.textContent = "Não foi possível utilizar o microfone.";
+  };
+  try {
+    voice.start();
+    voiceActive = true;
+    ui.voice.textContent = "Parar voz";
+    ui.status.textContent = 'Diz "começar" para jogar com rato.';
+  } catch (error) {
+    voiceActive = false;
+    ui.status.textContent = "Não foi possível iniciar a voz.";
+  }
 }
