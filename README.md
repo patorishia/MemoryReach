@@ -1,28 +1,25 @@
-# MemoryReach
+# MemoryReach · Donut Arcade
 
-Jogo de memória visual desenvolvido com p5.js e ml5.js. Memoriza a sequência de alvos e repete-a com o indicador, o rato ou o teclado.
+Jogo de memória visual com um menu rosa animado, alvos coloridos e interação por câmara, rato ou teclado.
 
 ## Executar
 
-Na pasta do projeto, inicia um servidor local com `python -m http.server 8000` e abre [http://localhost:8000](http://localhost:8000). A câmara requer localhost ou HTTPS e autorização do navegador. As bibliotecas são carregadas por CDN, pelo que é necessária uma ligação à Internet.
+Na pasta do projeto, executa `python -m http.server 8000` e abre [http://localhost:8000](http://localhost:8000). O menu requer ligação à Internet para carregar p5.js. O modo de câmara também carrega ml5.js e o modelo da mão.
 
-## Controlos
+## Jogar
 
-- **Jogar com câmara** ativa a câmara e carrega o modelo. Mantém o indicador sobre um alvo durante um breve instante para o selecionar.
-- **Jogar com rato** inicia uma partida sem câmara. Clica nos alvos durante a tua vez.
-- As teclas **1–6** selecionam os alvos identificados pelos respetivos números. **Espaço** alterna a pausa quando o foco está fora dos botões.
-- **Repetir** mostra novamente a sequência da ronda. Uma tentativa incorreta repete a mesma ronda.
-- **Comando de voz** é opcional. Se o navegador suportar reconhecimento de voz, diz “começar” para iniciar uma partida com rato.
+- **Jogar com câmara** pede acesso à webcam. Mantém o indicador sobre o alvo por um breve instante para o selecionar.
+- **Jogar com rato** inicia uma partida sem webcam. Clica nos alvos na ordem apresentada.
+- As teclas **1–6** selecionam os alvos. **Espaço** alterna a pausa quando o foco está fora dos botões.
+- **Repetir** mostra novamente a sequência. **Menu** regressa ao início e liberta a câmara.
+- **Comando de voz** é opcional. Diz “começar” para iniciar uma partida com rato, se o navegador suportar reconhecimento de voz.
 
-O número de alvos aumenta até seis. Ao mudar de separador durante a apresentação ou o jogo, a partida fica em pausa.
+## Problemas ao iniciar
 
-## Verificação
+- Para um erro 404, confirma que o terminal está na pasta que contém `index.html`, `style.css`, `sketch.js` e `boot.js`. Recarrega a página com Ctrl+F5 após atualizar os ficheiros.
+- Se a câmara estiver ocupada, fecha aplicações e separadores que a estejam a utilizar e tenta novamente. Verifica a permissão de câmara no navegador.
+- A webcam requer localhost ou HTTPS. Se continuar indisponível, usa o modo com rato.
 
-Com Node.js instalado, executa `node --test tests.js` para verificar a lógica de jogo. Os testes não substituem a validação da câmara e do reconhecimento de voz num navegador real.
+## Testes
 
-## Estrutura
-
-- `index.html` contém a interface e os controlos.
-- `style.css` define a moldura e a apresentação responsiva.
-- `sketch.js` implementa a apresentação, o rastreio e a lógica de jogo.
-- `tests.js` verifica as transições e a seleção de alvos.
+Com Node.js instalado, executa `node --test tests.js` para verificar a lógica de jogo. A webcam e o reconhecimento de voz precisam de validação num navegador com os dispositivos disponíveis.
