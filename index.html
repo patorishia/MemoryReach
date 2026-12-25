@@ -3,70 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7a5cf">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23f56cae'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ffe0ef'/%3E%3C/svg%3E">
-  <title>MemoryReach · Donut Arcade</title>
+  <meta name="theme-color" content="#111a33">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='8' fill='%23111a33'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%235de4ce' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23c8a4ff'/%3E%3C/svg%3E">
+  <title>MemoryReach · Memória visual</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="sketch.js"></script>
   <script defer src="boot.js"></script>
 </head>
 <body>
-  <!-- Reusable, original vector illustration -->
-  <svg class="art-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <defs>
-      <linearGradient id="dough" x2="0" y2="1">
-        <stop stop-color="#ffe4a3"/><stop offset=".48" stop-color="#eeb461"/>
-        <stop offset="1" stop-color="#b96b35"/>
-      </linearGradient>
-      <linearGradient id="pink" x2=".8" y2="1">
-        <stop stop-color="#ffb5de"/><stop offset=".48" stop-color="#f66cb6"/>
-        <stop offset="1" stop-color="#cf398c"/>
-      </linearGradient>
-      <linearGradient id="lavender" x2=".8" y2="1">
-        <stop stop-color="#e4bdff"/><stop offset=".5" stop-color="#b47be8"/>
-        <stop offset="1" stop-color="#8850be"/>
-      </linearGradient>
-      <linearGradient id="berry" x2=".8" y2="1">
-        <stop stop-color="#ffc0c9"/><stop offset=".5" stop-color="#ff7796"/>
-        <stop offset="1" stop-color="#d64270"/>
-      </linearGradient>
-      <pattern id="sprinkles" width="43" height="35" patternUnits="userSpaceOnUse">
-        <path d="M5 8l7 3 M27 21l-4 6" stroke="#fff1a7" stroke-width="4" stroke-linecap="round"/>
-        <path d="M29 5l5 5 M9 27l5 -3" stroke="#fff4fa" stroke-width="4" stroke-linecap="round"/>
-        <path d="M18 15l4 -5" stroke="#7ee4e3" stroke-width="4" stroke-linecap="round"/>
-      </pattern>
-      <path id="icing-shape" fill-rule="evenodd" d="M20 88 C22 46 64 24 120 24 C178 24 220 49 222 88
-        C225 104 213 114 199 112 C187 111 188 130 172 128 C157 126 158 116 144 121
-        C131 126 132 140 116 138 C101 136 101 120 88 122 C75 125 70 134 58 125
-        C47 117 50 108 38 110 C25 111 17 102 20 88 Z
-        M91 82 C91 96 104 103 121 103 C138 103 151 94 151 82 C151 70 137 63 121 63
-        C104 63 91 70 91 82 Z"/>
-      <clipPath id="icing-clip"><use href="#icing-shape" clip-rule="evenodd"/></clipPath>
-      <symbol id="donut" viewBox="0 0 240 190">
-        <path fill="url(#dough)" fill-rule="evenodd" d="M15 99 C15 53 60 28 120 28 C181 28 225 55 225 99
-          C225 148 179 173 120 173 C61 173 15 147 15 99 Z
-          M88 91 C88 106 103 116 120 116 C138 116 153 106 153 91 C153 78 139 68 120 68
-          C102 68 88 78 88 91 Z"/>
-        <path d="M31 131 C61 163 157 174 207 137" fill="none" stroke="#a95c32" stroke-width="3" opacity=".45"/>
-        <use href="#icing-shape" fill="var(--icing, url(#pink))"/>
-        <use href="#icing-shape" fill="url(#sprinkles)" opacity=".95"/>
-        <path d="M42 70 Q54 45 85 39" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".38"/>
-        <path d="M100 78 Q119 67 139 78" fill="none" stroke="#fff" stroke-width="3" opacity=".3"/>
-      </symbol>
-    </defs>
-  </svg>
   <main>
     <section id="home" class="home" aria-label="Menu inicial">
-      <div class="frosting" aria-hidden="true"></div>
       <div class="home-content">
-        <div class="badge">DONUT ARCADE</div>
+        <div class="badge"><span class="live-dot"></span> TREINO DE MEMÓRIA VISUAL</div>
         <h1>Memory<span>Reach</span></h1>
         <p class="subtitle">Memoriza. Toca. Repete.</p>
-        <div class="donut-scene" aria-hidden="true">
-          <svg class="donut donut-left" viewBox="0 0 240 190"><use href="#donut"/></svg>
-          <svg class="donut donut-main" viewBox="0 0 240 190"><use href="#donut"/></svg>
-          <svg class="donut donut-right" viewBox="0 0 240 190"><use href="#donut"/></svg>
-          <span class="spark spark-one">✦</span><span class="spark spark-two">✧</span>
+        <div class="sequence-art" aria-hidden="true">
+          <div class="signal-line"></div>
+          <div class="memory-tile tile-one"><span class="tile-ring">1</span></div>
+          <div class="memory-tile tile-two"><span class="tile-ring">2</span></div>
+          <div class="memory-tile tile-three"><span class="tile-ring">3</span></div>
+          <span class="art-caption">SEQUÊNCIA VISUAL</span>
         </div>
         <nav class="menu-buttons" aria-label="Escolher modo de jogo">
           <button id="camera" class="arcade primary">Jogar com câmara</button>
@@ -78,7 +34,7 @@
     </section>
     <section id="game" class="game" hidden aria-label="Área de jogo">
       <div class="game-wrap">
-        <header class="game-header"><span class="badge">DONUT ARCADE</span><h2>MemoryReach</h2></header>
+        <header class="game-header"><span class="badge">MEMÓRIA VISUAL</span><h2>MemoryReach</h2></header>
         <div class="frame">
           <div class="hud">
             <div><span>Pontos</span><strong id="score">0</strong></div>
