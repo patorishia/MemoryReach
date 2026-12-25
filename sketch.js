@@ -539,8 +539,19 @@ function spokenTarget(transcript) {
   return number >= 1 && number <= 6 ? number : null;
 }
 
+function isStartCommand(transcript) {
+  const command = transcript.toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z\s]/g, " ").trim().replace(/\s+/g, " ");
+  return ["comecar", "comecar jogo", "comecar o jogo"].includes(command);
+}
+
 function toggleVoice() {
-  if (voiceActive) return;
+  if (voiceActive) {
+    stopVoice();
+    mode = "mouse";
+    ui.notice.textContent = "Microfone desligado. Escolhe como jogar.";
+    return;
+  }
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
     ui.notice.textContent = "Reconhecimento de voz indisponível neste navegador.";
@@ -556,10 +567,20 @@ function toggleVoice() {
   recognition.onstart = () => {
     if (voice !== recognition) return;
     voiceActive = true;
-    if (state === "idle") beginGame();
+    if (state === "idle") ui.notice.textContent = 'Microfone ativo. Diz “começar” para iniciar.';
   };
   recognition.onresult = event => {
-    if (voice !== recognition || state !== "play") return;
+    if (voice !== recognition) return;
+    if (state === "idle") {
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal && isStartCommand(event.results[i][0].transcript)) {
+          beginGame();
+          return;
+        }
+      }
+      return;
+    }
+    if (state !== "play") return;
     for (let i = event.resultIndex; i < event.results.length && state === "play"; i++) {
       if (!event.results[i].isFinal) continue;
       const number = spokenTarget(event.results[i][0].transcript);
@@ -583,6 +604,7 @@ function toggleVoice() {
   try {
     recognition.start();
     voiceActive = true;
+    ui.voice.textContent = "Parar voz";
     ui.notice.textContent = "A pedir acesso ao microfone…";
   } catch (error) {
     voiceFailed();
