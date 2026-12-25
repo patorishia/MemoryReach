@@ -100,7 +100,7 @@ function syncUI() {
     idle: "Escolhe como jogar para começar.",
     show: mode === "voice" ? (voiceListening ? "Microfone ativo. Memoriza a ordem dos alvos." : "A reconectar o microfone…") : "Memoriza a ordem dos alvos.",
     play: mode === "voice" ? (voiceListening ? "Diz o número do alvo para o selecionar." : "A reconectar o microfone…") : "Repete a sequência.",
-    pause: mode === "voice" ? "Jogo em pausa. O microfone continua ativo." : "Jogo em pausa.",
+    pause: mode === "voice" ? "Jogo em pausa. Diz «continuar» ou «repetir»." : "Jogo em pausa.",
     success: "Muito bem! Próxima ronda.",
     fail: "Ordem incorreta. Fim de jogo.",
     over: "Partida terminada."
@@ -652,6 +652,21 @@ function scheduleVoiceRestart(recognition) {
   }, delay);
 }
 
+function spokenAction(transcript) {
+  const command = transcript.toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/[^a-z\s]/g, " ").trim().replace(/\s+/g, " ");
+  if (["pausar", "pausa"].includes(command)) return "pause";
+  if (["continuar", "retomar"].includes(command)) return "resume";
+  if (["repetir", "repete"].includes(command)) return "repeat";
+  return null;
+}
+
+function handleSpokenAction(action) {
+  if (action === "pause" && (state === "show" || state === "play")) togglePause();
+  else if (action === "resume" && state === "pause") togglePause();
+  else if (action === "repeat") repeatSequence();
+}
+
 function toggleVoice() {
   if (voiceActive) {
     stopVoice();
@@ -691,10 +706,17 @@ function toggleVoice() {
       }
       return;
     }
-    if (state !== "play") return;
-    for (let i = event.resultIndex; i < event.results.length && state === "play"; i++) {
+    if (!["show", "play", "pause"].includes(state)) return;
+    for (let i = event.resultIndex; i < event.results.length; i++) {
       if (!event.results[i].isFinal) continue;
-      const number = spokenTarget(event.results[i][0].transcript);
+      const transcript = event.results[i][0].transcript;
+      const action = spokenAction(transcript);
+      if (action) {
+        handleSpokenAction(action);
+        return;
+      }
+      if (state !== "play") continue;
+      const number = spokenTarget(transcript);
       if (number === null) continue;
       const index = targets.findIndex(target => target.label === number);
       if (index >= 0) selectTarget(index);
