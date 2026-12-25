@@ -70,3 +70,45 @@ test("hand selection requires sustained dwell", () => {
   run("updateGame(100, 5200); updateGame(100, 5300)");
   assert.equal(run("step"), 1);
 });
+
+test("Portuguese voice commands identify one target", () => {
+  const run = game();
+  for (const [command, expected] of [
+    ["um", 1], ["uma", 1], ["dois", 2], ["peça três", 3],
+    ["número 4", 4], ["alvo cinco", 5], ["selecionar círculo seis", 6]
+  ]) {
+    assert.equal(run("spokenTarget(" + JSON.stringify(command) + ")"), expected);
+  }
+  for (const command of ["começar", "dois três", "sete", "alvo 9", ""]) {
+    assert.equal(run("spokenTarget(" + JSON.stringify(command) + ")"), null);
+  }
+});
+
+test("voice selects final results only during play", () => {
+  class Recognition {
+    start() {}
+    stop() {}
+  }
+  const context = vm.createContext({
+    Math, Number, performance, clearTimeout, setTimeout,
+    window: { SpeechRecognition: Recognition }, loop() {}, noLoop() {}
+  });
+  vm.runInContext(source, context);
+  vm.runInContext(`
+    ui = Object.fromEntries(["score", "round", "time", "status", "camera",
+      "mouse", "pause", "repeat", "voice", "home", "game", "notice", "back"]
+      .map(id => [id, {}]));
+    toggleVoice();
+    voice.onstart();
+    function say(label, final) {
+      const result = Object.assign([{transcript: String(label)}], {isFinal: final});
+      voice.onresult({resultIndex: 0, results: [result]});
+    }
+    say(targets[sequence[0]].label, true);
+  `, context);
+  assert.equal(vm.runInContext("step", context), 0);
+  vm.runInContext("updateGame(4000, 4000); say(targets[sequence[0]].label, false)", context);
+  assert.equal(vm.runInContext("step", context), 0);
+  vm.runInContext("say(targets[sequence[0]].label, true)", context);
+  assert.equal(vm.runInContext("step", context), 1);
+});
