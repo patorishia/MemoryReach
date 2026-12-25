@@ -1,18 +1,113 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <script src="https://cdn.jsdelivr.net/npm/p5@1.11.11/lib/p5.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/p5@1.11.11/lib/addons/p5.sound.min.js"></script>
-    
-    <script src="https://unpkg.com/ml5@0.6.0/dist/ml5.min.js"></script> 
-
-    <link rel="stylesheet" type="text/css" href="style.css">
-    <meta charset="utf-8" />
-
-  </head>
-  <body>
-    <main>
-    </main>
-    <script src="sketch.js"></script>
-  </body>
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111a33">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='8' fill='%23111a33'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%235de4ce' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23c8a4ff'/%3E%3C/svg%3E">
+  <title>MemoryReach · Memória visual</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="extras.js"></script>
+  <script defer src="sketch.js"></script>
+  <script defer src="boot.js"></script>
+</head>
+<body>
+  <button class="settings-gear" data-panel="settings" aria-label="Abrir definições" title="Definições">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+      <path d="M9.5 3h5l.7 2.5 2 .9 2.3-1.2 2.5 4.3-2 1.7v2.3l2 1.7-2.5 4.3-2.3-1.2-2 .9-.7 2.5h-5l-.7-2.5-2-.9-2.3 1.2L2 15.2l2-1.7v-2.3L2 9.5l2.5-4.3 2.3 1.2 2-.9z"/>
+      <circle cx="12" cy="12.3" r="3.3"/>
+    </svg>
+  </button>
+  <main>
+    <section id="welcome" class="welcome" aria-label="Identificação do jogador">
+      <div class="welcome-card">
+        <div class="badge"><span class="live-dot"></span> TREINO DE MEMÓRIA VISUAL</div>
+        <h1>Memory<span>Reach</span></h1>
+        <form id="name-form">
+          <label for="player-name">Como te chamas?</label>
+          <input id="player-name" type="text" maxlength="20" placeholder="O teu nome" autocomplete="given-name" required>
+          <button class="arcade primary" type="submit">Entrar</button>
+        </form>
+      </div>
+    </section>
+    <section id="home" class="home" hidden aria-label="Menu inicial">
+      <div class="home-content">
+        <div class="badge"><span class="live-dot"></span> TREINO DE MEMÓRIA VISUAL</div>
+        <h1>Memory<span>Reach</span></h1>
+        <p class="subtitle">Memoriza. Toca. Repete.</p>
+        <div class="sequence-art" aria-hidden="true">
+          <div class="signal-line"></div>
+          <div class="memory-tile tile-one"><span class="tile-ring">1</span></div>
+          <div class="memory-tile tile-two"><span class="tile-ring">2</span></div>
+          <div class="memory-tile tile-three"><span class="tile-ring">3</span></div>
+          <span class="art-caption">SEQUÊNCIA VISUAL</span>
+        </div>
+        <nav class="menu-buttons" aria-label="Escolher modo de jogo">
+          <button id="camera" class="arcade primary">Jogar com câmara</button>
+          <button id="mouse" class="arcade">Jogar com rato</button>
+          <button id="voice" class="arcade">Jogar com voz</button>
+        </nav>
+        <p id="notice" class="notice" role="status" aria-live="polite">Escolhe como jogar para começar.</p>
+        <nav class="utility-buttons" aria-label="Informações e definições">
+          <button data-panel="scores">Classificação</button>
+        </nav>
+      </div>
+    </section>
+    <section id="game" class="game" hidden aria-label="Área de jogo">
+      <div class="game-wrap">
+        <header class="game-header"><span class="badge">MEMÓRIA VISUAL</span><h2>MemoryReach</h2></header>
+        <div class="frame">
+          <div class="hud">
+            <div><span>Pontos</span><strong id="score">0</strong></div>
+            <div><span>Ronda</span><strong id="round">1</strong></div>
+            <div><span>Tempo</span><strong id="time">0 s</strong></div>
+          </div>
+          <div id="canvas-host"></div>
+          <div class="status" id="status" role="status" aria-live="polite">Escolhe como jogar para começar.</div>
+        </div>
+        <nav class="game-buttons" aria-label="Controlos do jogo">
+          <button id="pause" class="arcade small" disabled>Pausa</button>
+          <button id="repeat" class="arcade small" disabled>Repetir</button>
+          <button id="back" class="arcade small">Menu</button>
+        </nav>
+        <p class="hint">No modo de voz, diz o número do alvo ou os comandos «pausar», «continuar» e «repetir». Espaço alterna a pausa.</p>
+      </div>
+    </section>
+    <section id="results" class="results" hidden tabindex="-1" aria-label="Resultado final">
+      <div class="result-card">
+        <div class="badge">PARTIDA TERMINADA</div>
+        <h2>Fim de jogo</h2>
+        <p id="result-name" class="result-name"></p>
+        <div class="result-score"><strong id="result-score">0</strong><span>pontos</span></div>
+        <div class="result-stats">
+          <div><span>Rondas concluídas</span><strong id="result-rounds">0</strong></div>
+          <div><span>Tempo de jogo</span><strong id="result-time">0 s</strong></div>
+        </div>
+        <nav class="result-buttons">
+          <button id="result-replay" class="arcade primary">Jogar novamente</button>
+          <button id="result-menu" class="arcade">Menu</button>
+          <button data-panel="scores" class="arcade">Classificação</button>
+        </nav>
+      </div>
+    </section>
+  </main>
+  <dialog id="scores-panel" class="panel" aria-labelledby="scores-title">
+    <header class="panel-header"><h2 id="scores-title">Classificação</h2><button data-close aria-label="Fechar">×</button></header>
+    <p>As 10 melhores pontuações neste navegador. O tempo inclui a tentativa final.</p>
+    <p id="scores-empty">Ainda não há pontuações. Conclui uma ronda para aparecer aqui.</p>
+    <div class="table-wrap">
+      <table id="scores-table" hidden>
+        <thead><tr><th>Posição</th><th>Jogador</th><th>Pontos</th><th>Tempo</th></tr></thead>
+        <tbody id="scores-body"></tbody>
+      </table>
+    </div>
+  </dialog>
+  <dialog id="settings-panel" class="panel" aria-labelledby="settings-title">
+    <header class="panel-header"><h2 id="settings-title">Definições</h2><button data-close aria-label="Fechar">×</button></header>
+    <label class="setting-row" for="volume">Volume dos efeitos <output id="volume-value" for="volume">60%</output></label>
+    <input id="volume" type="range" min="0" max="100" step="1" value="60">
+    <label class="check-row"><input id="mute" type="checkbox"> Silenciar efeitos</label>
+    <button id="test-sound" class="arcade small">Testar som</button>
+  </dialog>
+</body>
 </html>
