@@ -12,7 +12,8 @@ Na pasta do projeto, executa `python -m http.server 8000` e abre [http://localho
 - **Jogar com rato** inicia uma partida sem webcam. Clica nos alvos na ordem apresentada.
 - As teclas **1–6** selecionam os alvos. **Espaço** alterna a pausa quando o foco está fora dos botões.
 - **Repetir** mostra novamente a sequência. **Menu** regressa ao início e liberta a câmara.
-- **Comando de voz** é opcional. Diz “começar” para iniciar uma partida com rato, se o navegador suportar reconhecimento de voz.
+- **Jogar com voz** pede acesso ao microfone e inicia uma partida. Durante a tua vez, diz o número do alvo, por exemplo “três”, “3” ou “peça três”. São aceites os números de 1 a 6.
+- O reconhecimento de voz depende do navegador e pode utilizar o serviço de reconhecimento do fornecedor. O microfone fica ativo até regressares ao menu.
 
 ## Problemas ao iniciar
 
