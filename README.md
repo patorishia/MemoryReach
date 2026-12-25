@@ -15,6 +15,7 @@ Introduz o teu nome no primeiro ecrã e escolhe o modo de jogo. Cada ronda concl
 - As teclas **1–6** selecionam os alvos. **Espaço** alterna a pausa quando o foco está fora dos botões.
 - **Repetir** mostra novamente a sequência. **Menu** regressa ao início e liberta a câmara.
 - **Jogar com voz** pede acesso ao microfone. Diz “começar” para iniciar a partida. Durante a tua vez, diz o número do alvo, por exemplo “três”, “3” ou “peça três”. São aceites os números de 1 a 6.
+- Durante a partida, diz “pausar”, “continuar” ou “repetir” para controlar a sequência.
 - O reconhecimento de voz depende do navegador e pode utilizar o serviço de reconhecimento do fornecedor. O microfone fica ativo até regressares ao menu.
 - Se a sessão de voz terminar após silêncio ou uma falha de rede, o jogo tenta reconectar e mostra o estado. Se o navegador bloquear o microfone, volta ao menu e verifica a permissão.
 - **Classificação** mostra as 10 melhores partidas guardadas neste navegador. A pontuação atualiza-se a cada ronda concluída.
