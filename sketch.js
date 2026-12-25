@@ -44,8 +44,8 @@ function setup() {
   frameRate(60);
   backdrop = createGraphics(W, H);
   backdrop.pixelDensity(1);
-  backdrop.background("#ffe0ef");
-  backdrop.stroke(244, 179, 210);
+  backdrop.background("#18243e");
+  backdrop.stroke(42, 59, 91);
   backdrop.strokeWeight(1);
   for (let x = 20; x < W; x += 32) backdrop.line(x, 0, x, H);
   for (let y = 16; y < H; y += 32) backdrop.line(0, y, W, y);
@@ -461,6 +461,13 @@ function drawCorners() {
 }
 
 function drawTarget(target, active) {
+  noStroke();
+  fill(12, 22, 38, 225);
+  rect(target.x - 42, target.y - 42, 84, 84, 18);
+  stroke(target.color);
+  strokeWeight(active ? 3 : 1);
+  noFill();
+  rect(target.x - 40, target.y - 40, 80, 80, 17);
   noStroke();
   fill(12, 22, 38, 210);
   circle(target.x, target.y, RADIUS * 2 + 9);
