@@ -6,11 +6,11 @@ const vm = require("node:vm");
 const source = fs.readFileSync(__dirname + "/sketch.js", "utf8");
 
 function game() {
-  const context = vm.createContext({ Math, Number, performance });
+  const context = vm.createContext({ Math, Number, performance, loop() {}, noLoop() {} });
   vm.runInContext(source, context);
   vm.runInContext(`
     ui = Object.fromEntries(["score", "round", "time", "status", "camera",
-      "mouse", "pause", "repeat", "voice"].map(id => [id, {}]));
+      "mouse", "pause", "repeat", "voice", "home", "game", "notice", "back"].map(id => [id, {}]));
   `, context);
   return expression => vm.runInContext(expression, context);
 }
