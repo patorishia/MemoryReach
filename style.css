@@ -122,7 +122,19 @@ h1 span { color: var(--mint); }
   align-items: center;
   gap: 14px;
 }
-.menu-buttons { animation: buttons-in .55s .5s both; }
+.menu-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 650px);
+  margin: 0 auto;
+  animation: buttons-in .55s .5s both;
+}
+.menu-buttons .arcade {
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 12px;
+  font-size: clamp(.95rem, 2vw, 1.14rem);
+}
 .arcade {
   border: 2px solid #718cbd;
   border-radius: 15px;
@@ -172,7 +184,7 @@ canvas { display: block; width: 100% !important; height: auto !important; }
 }
 @keyframes buttons-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 520px) {
-  .menu-buttons { gap: 10px; }
+  .menu-buttons { gap: 10px; grid-template-columns: 1fr; max-width: 320px; }
   .arcade { padding: 10px 14px; }
   .game-wrap { width: 100%; }
 }
