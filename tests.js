@@ -104,6 +104,11 @@ test("voice selects final results only during play", () => {
       const result = Object.assign([{transcript: String(label)}], {isFinal: final});
       voice.onresult({resultIndex: 0, results: [result]});
     }
+    say("começar", false);
+  `, context);
+  assert.equal(vm.runInContext("state", context), "idle");
+  vm.runInContext(`
+    say("Começar.", true);
     say(targets[sequence[0]].label, true);
   `, context);
   assert.equal(vm.runInContext("step", context), 0);
