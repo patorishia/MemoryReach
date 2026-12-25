@@ -6,11 +6,12 @@ const vm = require("node:vm");
 const source = fs.readFileSync(__dirname + "/sketch.js", "utf8");
 
 function game() {
-  const context = vm.createContext({ Math, Number, performance, loop() {}, noLoop() {} });
+  const context = vm.createContext({ Math, Number, performance, clearTimeout, loop() {}, noLoop() {} });
   vm.runInContext(source, context);
   vm.runInContext(`
     ui = Object.fromEntries(["score", "round", "time", "status", "camera",
-      "mouse", "pause", "repeat", "voice", "home", "game", "notice", "back"].map(id => [id, {}]));
+      "mouse", "pause", "repeat", "voice", "home", "game", "notice", "back", "results",
+      "result-name", "result-score", "result-rounds", "result-time"].map(id => [id, {}]));
   `, context);
   return expression => vm.runInContext(expression, context);
 }
@@ -37,19 +38,29 @@ test("pause preserves the presentation position", () => {
   assert.equal(run("state"), "play");
 });
 
-test("wrong input retries and success advances once", () => {
+test("wrong input ends the game and success advances once", () => {
   const run = game();
   run("beginGame(); updateGame(4000, 4000); selectTarget(sequence[1])");
   assert.equal(run("state"), "fail");
   run("updateGame(1500, 5500)");
-  assert.equal(run("state"), "show");
+  assert.equal(run("state"), "over");
+  assert.equal(run("ui.results.hidden"), false);
   assert.equal(run("round"), 1);
-  run("updateGame(4000, 9500); for (const i of sequence) selectTarget(i)");
+  run("beginGame(); updateGame(4000, 9500); for (const i of sequence) selectTarget(i)");
   assert.equal(run("state"), "success");
   assert.equal(run("score"), 1);
   run("selectTarget(0); updateGame(1500, 11000)");
   assert.equal(run("score"), 1);
   assert.equal(run("round"), 2);
+});
+
+test("final screen includes the completed score and attempt time", () => {
+  const run = game();
+  run("beginGame(); updateGame(4000, 4000); playMs = 2000; for (const i of sequence) selectTarget(i)");
+  run("updateGame(1500, 5500); updateGame(6000, 11500); playMs = 500; selectTarget(sequence[1]); updateGame(1500, 13000)");
+  assert.equal(run("state"), "over");
+  assert.equal(run('ui["result-score"].textContent'), 1);
+  assert.equal(run('ui["result-time"].textContent'), "2.5 s");
 });
 
 test("stale tracking cannot select a target", () => {
@@ -96,7 +107,7 @@ test("voice selects final results only during play", () => {
   vm.runInContext(source, context);
   vm.runInContext(`
     ui = Object.fromEntries(["score", "round", "time", "status", "camera",
-      "mouse", "pause", "repeat", "voice", "home", "game", "notice", "back"]
+      "mouse", "pause", "repeat", "voice", "home", "game", "notice", "back", "results"]
       .map(id => [id, {}]));
     toggleVoice();
     voice.onstart();
