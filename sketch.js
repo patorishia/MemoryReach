@@ -20,6 +20,7 @@ let playMs = 0;
 let totalPlayMs = 0;
 let lastPreviewSlot = -1;
 let panelOpen = false;
+let lastMode = "mouse";
 let pausedState = "play";
 let lastFrame = 0;
 let lastHudSecond = -1;
@@ -59,7 +60,8 @@ function setup() {
   for (let y = 16; y < H; y += 32) backdrop.line(0, y, W, y);
   ui = Object.fromEntries(
     ["score", "round", "time", "status", "camera", "mouse", "pause", "repeat", "voice",
-      "home", "game", "notice", "back"]
+      "home", "game", "notice", "back", "results", "result-name", "result-score",
+      "result-rounds", "result-time", "result-replay", "result-menu"]
       .map(id => [id, document.getElementById(id)])
   );
   ui.camera.addEventListener("click", useCamera);
@@ -68,6 +70,8 @@ function setup() {
   ui.repeat.addEventListener("click", repeatSequence);
   ui.voice.addEventListener("click", toggleVoice);
   ui.back.addEventListener("click", returnHome);
+  ui["result-menu"].addEventListener("click", returnHome);
+  ui["result-replay"].addEventListener("click", replayGame);
   canvas.elt.addEventListener("pointerdown", onCanvasPress);
   document.addEventListener("keydown", onKey);
   document.addEventListener("visibilitychange", () => {
@@ -98,7 +102,8 @@ function syncUI() {
     play: mode === "voice" ? (voiceListening ? "Diz o número do alvo para o selecionar." : "A reconectar o microfone…") : "Repete a sequência.",
     pause: mode === "voice" ? "Jogo em pausa. O microfone continua ativo." : "Jogo em pausa.",
     success: "Muito bem! Próxima ronda.",
-    fail: "Ordem incorreta. Vais tentar novamente."
+    fail: "Ordem incorreta. Fim de jogo.",
+    over: "Partida terminada."
   };
   ui.status.textContent = messages[state];
   ui.score.textContent = score;
@@ -169,6 +174,7 @@ function restartSequence() {
 
 function beginGame() {
   ui.home.hidden = true;
+  ui.results.hidden = true;
   ui.game.hidden = false;
   lastFrame = 0;
   loop();
@@ -186,8 +192,35 @@ function returnHome() {
   changeState("idle");
   noLoop();
   ui.game.hidden = true;
+  ui.results.hidden = true;
   ui.home.hidden = false;
   ui.notice.textContent = "Escolhe como jogar para começar.";
+}
+
+function finishGame() {
+  lastMode = mode;
+  const finalTime = totalPlayMs + playMs;
+  if (typeof MemoryExtras !== "undefined") MemoryExtras.record(score, finalTime);
+  stopCamera();
+  stopVoice();
+  mode = "mouse";
+  changeState("over");
+  noLoop();
+  ui.game.hidden = true;
+  ui["result-name"].textContent = typeof MemoryExtras !== "undefined" ? MemoryExtras.getName() : "Jogador";
+  ui["result-score"].textContent = score;
+  ui["result-rounds"].textContent = score;
+  ui["result-time"].textContent = (finalTime / 1000).toFixed(1) + " s";
+  ui.results.hidden = false;
+  if (typeof ui.results.focus === "function") ui.results.focus();
+}
+
+function replayGame() {
+  const previous = lastMode;
+  returnHome();
+  if (previous === "camera") useCamera();
+  else if (previous === "voice") toggleVoice();
+  else useMouse();
 }
 
 function loadMl5() {
@@ -429,7 +462,7 @@ function updateGame(dt, now) {
       if (state === "success") {
         round++;
         makeRound();
-      } else restartSequence();
+      } else finishGame();
     }
   }
 }
